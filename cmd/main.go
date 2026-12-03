@@ -94,6 +94,33 @@ func main() {
 	})
 	rootCmd.AddCommand(panelCmd)
 	rootCmd.AddCommand(newFirewallCommands()...)
+	restoreIPTablesCmd := &cobra.Command{
+		Use: "iptables-restore", Hidden: true, Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := service.NewInstallerService(log.Logger).CheckRootPrivileges(); err != nil {
+				return err
+			}
+			lock, err := service.AcquireLock()
+			if err != nil {
+				return err
+			}
+			defer lock.Close()
+			state, err := service.LoadFirewall()
+			if err != nil {
+				return err
+			}
+			if state.Backend != "iptables" {
+				return nil
+			}
+			commands := service.NewCommandService(log.Logger)
+			if err := service.NewIpsetService(log.Logger, commands).Restore(service.IpsetConfigPath); err != nil {
+				return err
+			}
+			return service.NewIptablesService(log.Logger, commands, enableLogging).SetupChain()
+		},
+	}
+	restoreIPTablesCmd.Flags().BoolVar(&enableLogging, "enable-logging", false, "Включить журнал")
+	rootCmd.AddCommand(restoreIPTablesCmd)
 	rootCmd.AddCommand(&cobra.Command{
 		Use: "logs <v4|v6>", Short: "Показать новые события в таблице", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -240,7 +267,7 @@ func runFull(cmd *cobra.Command, args []string) {
 	}
 
 	// Создаём сервис восстановления ipset, который запускается раньше UFW.
-	restoreErr := ipsetSvc.CreateRestoreService()
+	restoreErr := ipsetSvc.CreateRestoreService(enableLogging)
 
 	if err := iptablesSvc.Save(); err != nil {
 		log.Error().Msg("╔════════════════════════════════════════════════════════════╗")

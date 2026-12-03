@@ -143,6 +143,9 @@ func (s *IptablesService) Save() error {
 	}
 
 	// Без UFW используем netfilter-persistent, установленный вместе с зависимостями.
+	if useNativeIPTablesRestore(s.cmdSvc) {
+		return nil
+	}
 	if !s.cmdSvc.CommandExists("netfilter-persistent") {
 		return fmt.Errorf("netfilter-persistent не установлен. Запустите установку зависимостей")
 	}

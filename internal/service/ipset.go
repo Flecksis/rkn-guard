@@ -39,15 +39,23 @@ func (s *IpsetService) Restore(path string) error {
 	return nil
 }
 
-// CreateRestoreService создаёт сервис восстановления ipset при загрузке.
-func (s *IpsetService) CreateRestoreService() error {
-	return s.createRestoreService(IpsetRestoreServicePath)
+func useNativeIPTablesRestore(cmd *CommandService) bool {
+	return getDistroType() == "redhat" && !cmd.CommandExists("ufw") && !cmd.CommandExists("netfilter-persistent")
 }
 
-func (s *IpsetService) createRestoreService(path string) error {
+// CreateRestoreService сохраняет сервис восстановления при загрузке.
+func (s *IpsetService) CreateRestoreService(logging bool) error {
+	template := IpsetRestoreServiceTemplate
+	if useNativeIPTablesRestore(s.cmdSvc) {
+		template = nativeIPTablesRestoreUnit(logging)
+	}
+	return s.writeRestoreService(IpsetRestoreServicePath, template)
+}
+
+func (s *IpsetService) writeRestoreService(path, template string) error {
 	s.logger.Info().Msg("Создание systemd сервиса для загрузки конфигурации ipset")
 
-	if err := atomicWriteFile(path, []byte(IpsetRestoreServiceTemplate), 0644); err != nil {
+	if err := atomicWriteFile(path, []byte(template), 0644); err != nil {
 		return fmt.Errorf("failed to create systemd service: %w", err)
 	}
 	s.logger.Info().Str("path", IpsetRestoreServicePath).Msg("Создан systemd сервис")
@@ -63,6 +71,6 @@ func (s *IpsetService) createRestoreService(path string) error {
 	}
 	s.logger.Info().Msg("Сервис systemd успешно включен")
 
-	s.logger.Info().Msg("Ipset будет автоматически восстановлен на системном запуске перед запуском UFW")
+	s.logger.Info().Msg("Сервис восстановления включён")
 	return nil
 }

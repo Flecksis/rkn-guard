@@ -20,7 +20,7 @@ func TestRestoreServiceErrors(t *testing.T) {
 	s := NewIpsetService(zerolog.Nop(), NewCommandService(zerolog.Nop()))
 	for _, failure := range []string{"daemon-reload", "enable", ""} {
 		t.Setenv("FAIL_COMMAND", failure)
-		err := s.createRestoreService(filepath.Join(dir, "restore.service"))
+		err := s.writeRestoreService(filepath.Join(dir, "restore.service"), IpsetRestoreServiceTemplate)
 		if (err != nil) != (failure != "") {
 			t.Fatalf("%s: %v", failure, err)
 		}
@@ -59,5 +59,23 @@ esac
 	data, _ := os.ReadFile(filepath.Join(dir, "calls"))
 	if strings.Contains(string(data), " -F ") || strings.Contains(string(data), " -X ") {
 		t.Fatal(string(data))
+	}
+}
+
+func TestNativeIPTablesRestoreUnit(t *testing.T) {
+	for _, logging := range []bool{false, true} {
+		unit := nativeIPTablesRestoreUnit(logging)
+		for _, line := range []string{
+			"After=local-fs.target iptables.service ip6tables.service ipset.service nftables.service",
+			"Before=network-pre.target shutdown.target",
+			"ExecStart=/usr/local/bin/rkn-guard iptables-restore",
+		} {
+			if !strings.Contains(unit, line) {
+				t.Fatalf("restore unit missing %q", line)
+			}
+		}
+		if strings.Contains(unit, "--enable-logging") != logging {
+			t.Fatalf("restore unit logging = %t: %s", logging, unit)
+		}
 	}
 }

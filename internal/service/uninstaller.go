@@ -278,7 +278,11 @@ func (s *UninstallerService) RemoveLegacyFirewall() error {
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return readErr
 	}
-	if !strings.Contains(string(data), ipsetV4Name) && !strings.Contains(string(data), ipsetV6Name) && !s.iptablesCmd.ChainExists(IPv4, TableFilter, chainName) && !s.iptablesCmd.ChainExists(IPv6, TableFilter, chainName) {
+	_, unitErr := os.Stat(IpsetRestoreServicePath)
+	if unitErr != nil && !os.IsNotExist(unitErr) {
+		return unitErr
+	}
+	if os.IsNotExist(unitErr) && !strings.Contains(string(data), ipsetV4Name) && !strings.Contains(string(data), ipsetV6Name) && !s.iptablesCmd.ChainExists(IPv4, TableFilter, chainName) && !s.iptablesCmd.ChainExists(IPv6, TableFilter, chainName) {
 		return nil
 	}
 	for _, name := range []string{"antiscan-move-rules.service", "antiscan-ipset-restore.service"} {
@@ -382,6 +386,9 @@ func (s *UninstallerService) persistFirewallState() error {
 		return nil
 	}
 
+	if useNativeIPTablesRestore(s.cmdSvc) {
+		return nil
+	}
 	s.logger.Info().Msg("Persisting firewall state to /etc/iptables/")
 
 	if err := os.MkdirAll("/etc/iptables", 0755); err != nil {

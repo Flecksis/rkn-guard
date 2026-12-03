@@ -1,5 +1,32 @@
 package service
 
+import "strings"
+
+func nativeIPTablesRestoreUnit(logging bool) string {
+	command := "/usr/local/bin/rkn-guard iptables-restore"
+	if logging {
+		command += " --enable-logging"
+	}
+	return strings.Replace(nativeIPTablesRestoreTemplate, "@RESTORE@", command, 1)
+}
+
+const nativeIPTablesRestoreTemplate = `[Unit]
+Description=Restore rkn-guard iptables rules
+DefaultDependencies=no
+After=local-fs.target iptables.service ip6tables.service ipset.service nftables.service
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=@RESTORE@
+
+[Install]
+WantedBy=multi-user.target
+`
+
 // Шаблоны сервисов и таймеров systemd.
 const (
 	// IpsetRestoreServiceTemplate восстанавливает ipset при загрузке.
