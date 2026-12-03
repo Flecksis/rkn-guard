@@ -12,7 +12,7 @@ func rollbackUFW(cmd firewallCommands, reload bool, restoreFiles func() error) e
 		err = fmt.Errorf("restore UFW files: %w", err)
 	}
 	if reload {
-		if applyErr := applyUFW(cmd, true); applyErr != nil {
+		if applyErr := applyUFW(cmd); applyErr != nil {
 			err = errors.Join(err, fmt.Errorf("UFW rollback reload failed: %w", applyErr))
 		}
 	}
@@ -49,12 +49,19 @@ func verifyUFWJumps(cmd firewallCommands) error {
 	return nil
 }
 
-func applyUFW(cmd firewallCommands, wasActive bool) error {
-	args := []string{"reload"}
-	if !wasActive {
-		args = []string{"--force", "enable"}
+func requireActiveUFW(cmd firewallCommands) error {
+	status, err := cmd.RunOutput("ufw", "status")
+	if err != nil {
+		return fmt.Errorf("не удалось проверить состояние UFW: %w", err)
 	}
-	if err := cmd.Run("ufw", args...); err != nil {
+	if !strings.Contains(status, "Status: active") {
+		return fmt.Errorf("UFW установлен, но выключен. Для новой установки выберите nftables. Для существующей установки проверьте настройки UFW перед повторной установкой")
+	}
+	return nil
+}
+
+func applyUFW(cmd firewallCommands) error {
+	if err := cmd.Run("ufw", "reload"); err != nil {
 		return fmt.Errorf("apply UFW rules: %w", err)
 	}
 	status, err := cmd.RunOutput("ufw", "status")

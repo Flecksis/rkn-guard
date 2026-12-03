@@ -52,7 +52,7 @@ build_binary_if_needed() {
   (cd "${ROOT_DIR}" && go build -o "${BIN_PATH}" ./cmd)
 }
 
-ensure_ufw_ssh_rule_if_needed() {
+prepare_ufw() {
   if ! command -v ufw >/dev/null 2>&1; then
     return
   fi
@@ -64,8 +64,9 @@ ensure_ufw_ssh_rule_if_needed() {
     return
   fi
 
-  log "UFW detected and inactive; ensuring SSH rule exists for safe activation"
-  ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null 2>&1 || true
+  log "Enabling UFW in the test environment"
+  ufw allow 22/tcp >/dev/null
+  ufw --force enable >/dev/null
 }
 
 assert_file_exists() {
@@ -188,7 +189,7 @@ prepare_environment() {
   require_cmd systemctl
 
   build_binary_if_needed
-  ensure_ufw_ssh_rule_if_needed
+  prepare_ufw
 
   log "Cleaning any previous test state"
   "${BIN_PATH}" uninstall --yes --remove-logs >/dev/null 2>&1 || true

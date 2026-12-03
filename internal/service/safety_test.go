@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -203,23 +204,46 @@ func (f *fakeFirewall) Run(name string, args ...string) error {
 }
 func (f *fakeFirewall) RunOutput(string, ...string) (string, error) { return f.status, nil }
 func TestApplyUFW(t *testing.T) {
-	for _, active := range []bool{true, false} {
-		for _, fail := range []bool{true, false} {
-			f := &fakeFirewall{fail: fail, status: "Status: active"}
-			err := applyUFW(f, active)
-			if (err != nil) != fail {
-				t.Fatalf("unexpected error %v", err)
-			}
-			want := "ufw reload"
-			if !active {
-				want = "ufw --force enable"
-			}
-			if !reflect.DeepEqual(f.calls, []string{want}) {
-				t.Fatalf("unexpected commands: %v", f.calls)
-			}
+	for _, fail := range []bool{true, false} {
+		f := &fakeFirewall{fail: fail, status: "Status: active"}
+		if err := applyUFW(f); (err != nil) != fail {
+			t.Fatalf("unexpected error %v", err)
+		}
+		if !reflect.DeepEqual(f.calls, []string{"ufw reload"}) {
+			t.Fatalf("unexpected commands: %v", f.calls)
 		}
 	}
-	if err := applyUFW(&fakeFirewall{status: "Status: inactive"}, true); err == nil {
+	if err := applyUFW(&fakeFirewall{status: "Status: inactive"}); err == nil {
 		t.Fatal("accepted inactive firewall")
+	}
+}
+
+func TestRequireActiveUFW(t *testing.T) {
+	for _, status := range []string{"Status: active", "Status: inactive"} {
+		f := &fakeFirewall{status: status}
+		if err := requireActiveUFW(f); (err == nil) != (status == "Status: active") {
+			t.Fatalf("status %q: %v", status, err)
+		}
+		if len(f.calls) != 0 {
+			t.Fatalf("unexpected commands: %v", f.calls)
+		}
+	}
+}
+
+func TestUFWStatusLocale(t *testing.T) {
+	t.Setenv("LC_ALL", "ru_RU.UTF-8")
+	for _, tc := range []struct {
+		name string
+		arg  string
+		want string
+	}{
+		{"ufw", "status", "LC_ALL=C"},
+		{"ufw", "reload", "LC_ALL=ru_RU.UTF-8"},
+		{"iptables", "-S", "LC_ALL=ru_RU.UTF-8"},
+	} {
+		command := outputCommand(tc.name, tc.arg)
+		if !slices.Contains(command.Environ(), tc.want) {
+			t.Errorf("%s %s: missing %s", tc.name, tc.arg, tc.want)
+		}
 	}
 }

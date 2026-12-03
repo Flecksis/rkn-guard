@@ -52,7 +52,7 @@ func (s *CommandService) RunOutput(name string, args ...string) (string, error) 
 		Strs("args", args).
 		Msg("Executing command with output")
 
-	cmd := exec.Command(name, args...)
+	cmd := outputCommand(name, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		s.logger.Error().
@@ -75,9 +75,17 @@ func (s *CommandService) RunQuiet(name string, args ...string) error {
 
 // RunOutputQuiet возвращает вывод без записи ошибок в журнал.
 func (s *CommandService) RunOutputQuiet(name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+	cmd := outputCommand(name, args...)
 	output, err := cmd.CombinedOutput()
 	return string(output), err
+}
+
+func outputCommand(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	if name == "ufw" && len(args) == 1 && args[0] == "status" {
+		cmd.Env = append(cmd.Environ(), "LC_ALL=C")
+	}
+	return cmd
 }
 
 // RunShell запускает команду через sh -c.

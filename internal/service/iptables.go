@@ -299,12 +299,11 @@ func (s *IptablesService) saveWithUFW() (result error) {
 		return err
 	}
 	applyAttempted := false
-	applySucceeded := false
 	defer func() {
 		if result == nil {
 			return
 		}
-		result = errors.Join(result, rollbackUFW(s.cmdSvc, applyAttempted && (wasActive || applySucceeded), func() error {
+		result = errors.Join(result, rollbackUFW(s.cmdSvc, applyAttempted, func() error {
 			return errors.Join(atomicWriteFile(beforeRulesV4, contentV4, infoV4.Mode().Perm()), atomicWriteFile(beforeRulesV6, contentV6, infoV6.Mode().Perm()))
 		}))
 	}()
@@ -426,14 +425,13 @@ func (s *IptablesService) saveWithUFW() (result error) {
 		return err
 	}
 	// Повторная установка с теми же правилами не сбрасывает счётчики UFW.
-	if wasActive && string(currentV4) == string(contentV4) && string(currentV6) == string(contentV6) && verifyUFWJumps(s.cmdSvc) == nil {
+	if string(currentV4) == string(contentV4) && string(currentV6) == string(contentV6) && verifyUFWJumps(s.cmdSvc) == nil {
 		return nil
 	}
 	applyAttempted = true
-	if err := applyUFW(s.cmdSvc, wasActive); err != nil {
+	if err := applyUFW(s.cmdSvc); err != nil {
 		return err
 	}
-	applySucceeded = true
 	if err := verifyUFWJumps(s.cmdSvc); err != nil {
 		return err // Отложенный откат восстановит файлы и перезагрузит активный UFW.
 	}
