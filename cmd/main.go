@@ -180,7 +180,7 @@ func runFull(cmd *cobra.Command, args []string) {
 	}
 
 	if len(urls) == 0 && !managedLists {
-		log.Panic().Msg("Не указаны URL для скачивания подсетей. Используйте флаг --urls")
+		log.Fatal().Msg("Укажите URL через --urls или используйте --managed-lists для настроенных списков")
 	}
 
 	networks, _, err := downloadConfiguredLists(downloader)
