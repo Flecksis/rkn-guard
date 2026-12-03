@@ -70,7 +70,8 @@ with tempfile.TemporaryDirectory(prefix='rkn-nft-') as work:
     assert run(binary,'firewall-select','invalid',ok=False).returncode != 0
     if not firewalld_root:
         run('ipset','create','unrelated','hash:net')
-        assert run(binary,'firewall-select','auto').stdout.strip() == 'iptables'
+        selected = run(binary,'firewall-select','auto',ok=False)
+        assert selected.returncode != 0 and 'UFW установлен, но выключен' in selected.stderr
         run('ipset','destroy','unrelated')
         (fake/'ufw').write_text('#!/bin/sh\necho "Status: active"\n')
         assert run(binary,'firewall-select','auto').stdout.strip() == 'iptables'
@@ -147,6 +148,7 @@ with tempfile.TemporaryDirectory(prefix='rkn-nft-') as work:
         (web/'list').write_text('192.0.2.0/24\n2001:db8::/64\n')
         (fake/'ufw').unlink()
         run('ufw','allow','22/tcp')
+        run('ufw','--force','enable')
         real_nft = shutil.which('nft')
         (fake/'nft').write_text('#!/bin/sh\nif [ "$1" = delete ]; then exit 66; fi\nexec '+real_nft+' "$@"\n')
         (fake/'nft').chmod(0o755)

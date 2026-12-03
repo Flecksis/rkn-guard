@@ -803,6 +803,7 @@ show_menu() {
         echo -e "${CYAN}╚══════════════════════════════════════════════════════╝${NC}"
         echo -e "  ${DIM}└─${NC} ${BOLD}${GREEN}◆ ${CURRENT_VERSION}${NC} ${DIM}·${NC} ${YELLOW}${CURRENT_BRANCH}${NC} ${DIM}· ${UPDATE_STATUS}${NC}"
         printf '  Firewall: %s\n' "$FW_LABEL"
+        printf '%s\n' '💜 Поддержать автора через X3D VPN - https://t.me/X3D_vpn_bot?start=s_RKN-GUARD'
         echo ""
         echo -e " ${GREEN}1.${NC} 📈 Топ атак (CSV)"
         echo -e " ${GREEN}2.${NC} 🕵 Логи IPv4 (Live)"
