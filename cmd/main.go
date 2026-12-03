@@ -213,24 +213,6 @@ func runFull(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	// Предупреждаем о необходимости разрешить SSH в UFW.
-	if cmdSvc.CommandExists("ufw") {
-		output, err := cmdSvc.RunOutput("ufw", "status")
-		isActive := err == nil && strings.Contains(output, "Status: active")
-
-		if !isActive {
-			log.Warn().Msg("⚠️  UFW установлен но неактивен")
-			log.Warn().Msg("⚠️  ВНИМАНИЕ: Если UFW не имеет правил для SSH, включение UFW заблокирует доступ!")
-			log.Warn().Msg("")
-			log.Warn().Msg("Убедитесь что SSH разрешён:")
-			log.Warn().Msg("  sudo ufw allow 22/tcp")
-			log.Warn().Msg("  sudo ufw allow OpenSSH")
-			log.Warn().Msg("")
-			log.Warn().Msg("rkn-guard проверит наличие правил SSH и прервёт установку если их нет")
-			log.Warn().Msg("")
-		}
-	}
-
 	// Проверяем зависимости.
 	if err := installer.EnsureDependencies(); err != nil {
 		log.Fatal().Err(err).Msg("Failed to install dependencies")

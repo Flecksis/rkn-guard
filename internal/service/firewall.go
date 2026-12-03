@@ -103,6 +103,11 @@ func SelectFirewall(request string, cmd *CommandService) (string, error) {
 }
 
 func CheckFirewallMode(mode string, cmd *CommandService) error {
+	if mode == "iptables" && cmd.CommandExists("ufw") {
+		if err := requireActiveUFW(cmd); err != nil {
+			return err
+		}
+	}
 	active := cmd.RunQuiet("firewall-cmd", "--state") == nil
 	ufw, _ := cmd.RunOutputQuiet("ufw", "status")
 	if mode != "iptables" && strings.Contains(ufw, "Status: active") {

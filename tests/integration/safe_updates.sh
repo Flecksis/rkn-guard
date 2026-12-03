@@ -127,8 +127,16 @@ done
 if grep -q disable /tmp/rkn-ufw-calls; then echo 'Disabled active firewall'; exit 1; fi
 echo 'PASS: jump verification failures return failure and restore files and active jumps'
 /usr/sbin/ufw --force disable >/dev/null
-fail env PATH="$work/bin:$PATH" rkn-guard full -u "$url/next"
+ipset save > "$work/sets-before"
+iptables-save > "$work/runtime-before"
+: > /tmp/rkn-ufw-calls
+fail env PATH="$work/bin:$PATH" rkn-guard full --firewall iptables -u "$url/list"
+grep -q 'UFW установлен, но выключен' "$work/failure.log"
 cmp /etc/ufw/before.rules "$work/before4"
 cmp /etc/ufw/before6.rules "$work/before6"
-echo 'PASS: failed initial enable returns failure and restores files'
+ipset save | cmp - "$work/sets-before"
+iptables-save | cmp - "$work/runtime-before"
+ufw status | grep 'Status: inactive'
+if grep -Eq '(^| )(enable|reload)( |$)' /tmp/rkn-ufw-calls; then exit 1; fi
+echo 'PASS: inactive UFW rejected before changing rules or sets'
 echo 'All isolated regression checks passed (systemd/reboot not tested).'
