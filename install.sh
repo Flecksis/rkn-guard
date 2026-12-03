@@ -113,27 +113,6 @@ check_root() {
     [[ $EUID -ne 0 ]] && { echo -e "${RED}Запуск только от root!${NC}"; exit 1; }
 }
 
-check_firewall_safety() {
-    echo -e "${BLUE}[CHECK] Проверка конфигурации Firewall...${NC}"
-    if command -v ufw >/dev/null; then
-        UFW_STATUS=$(ufw status | grep "Status" | awk '{print $2}')
-        UFW_RULES=$(ufw show added 2>/dev/null)
-        if [[ "$UFW_STATUS" == "inactive" ]]; then
-            if [[ "$UFW_RULES" != *"22"* ]] && [[ "$UFW_RULES" != *"SSH"* ]] && [[ "$UFW_RULES" != *"OpenSSH"* ]]; then
-                echo -e "\n${RED}⛔ АВАРИЙНАЯ ОСТАНОВКА!${NC}"
-                echo -e "${YELLOW}UFW выключен и нет правил SSH.${NC}"
-                echo "Выполните: ufw allow ssh"
-                exit 1
-            fi
-        fi
-    else
-        if ! dpkg -l | grep -q netfilter-persistent; then
-            DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
-            DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent netfilter-persistent
-        fi
-    fi
-}
-
 terminal_unavailable() {
     printf 'Терминал недоступен, завершаю меню.\n' >&2
     exit 1
@@ -667,10 +646,6 @@ install_process() {
     install_menu_command || return 1
     FIREWALL_CHOICE=$(rkn-guard firewall-select "$FIREWALL_CHOICE") || return 1
     echo "Выбран firewall: $FIREWALL_CHOICE"
-    if [[ "$FIREWALL_CHOICE" == iptables ]]; then
-        check_firewall_safety || return 1
-    fi
-
 
     echo -e "\n${BLUE}[INFO] Настройка правил...${NC}"
     base_source_args -u || return 1

@@ -230,7 +230,6 @@ offer_install_schedule
 exec 3< "$TEST_DIR/input"
 MANUAL_FILE="$TEST_DIR/manual.list"
 read_cancellable_input() { builtin read -r "$@" <&3 || terminal_unavailable; }
-check_firewall_safety() { :; }
 choose_firewall() { FIREWALL_CHOICE=auto; }
 clear() { :; }
 apt-get() { :; }
@@ -257,7 +256,6 @@ install_process
         for stage in ('update', 'install'):
             output = self.run_shell(r'''
 clear() { :; }
-check_firewall_safety() { :; }
 choose_firewall() { FIREWALL_CHOICE=auto; }
 apt-get() { [[ "$1" != "$FAIL_APT" ]]; }
 systemctl() { echo unexpected-service; return 99; }
