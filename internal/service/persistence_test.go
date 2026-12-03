@@ -9,6 +9,40 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func TestRemoveManagedIPSetConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ipset.conf")
+	link := filepath.Join(dir, "linked.conf")
+	if err := os.Symlink(filepath.Base(path), link); err != nil {
+		t.Fatal(err)
+	}
+	foreign := "# " + ipsetV4Name + " comment\n\ncreate admin_set hash:ip\nadd admin_set 192.0.2.3\n"
+	writePersistenceFixture(t, path, foreign+"create "+ipsetV4Name+" hash:net\n", 0640)
+	if err := removeManagedIPSetConfig(link); err != nil {
+		t.Fatal(err)
+	}
+	checkPersistenceFixture(t, path, foreign)
+	if target, err := os.Readlink(link); err != nil || target != filepath.Base(path) {
+		t.Fatalf("ipset symlink changed: %q, %v", target, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0640 {
+		t.Fatalf("ipset.conf mode = %v, want 0640", info.Mode().Perm())
+	}
+	foreign = "# keep this comment\n\n" + foreign + "\n"
+	writePersistenceFixture(t, path, foreign, 0640)
+	if err := removeManagedIPSetConfig(link); err != nil {
+		t.Fatal(err)
+	}
+	checkPersistenceFixture(t, path, foreign)
+	if target, err := os.Readlink(link); err != nil || target != filepath.Base(path) {
+		t.Fatalf("ipset symlink changed: %q, %v", target, err)
+	}
+}
+
 func TestSaveRulesPreservesPreviousDumpsOnCommandFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires sh")

@@ -223,7 +223,7 @@ func (s *UninstallerService) cleanupIPSet() {
 		}
 	}
 
-	if err := removeFileIfExists(IpsetConfigPath); err != nil {
+	if err := removeManagedIPSetConfig(IpsetConfigPath); err != nil {
 		s.logger.Warn().Err(err).Str("path", IpsetConfigPath).Msg("Failed to remove ipset config")
 	}
 }
@@ -304,24 +304,8 @@ func (s *UninstallerService) RemoveLegacyFirewall() error {
 			}
 		}
 	}
-	if readErr == nil {
-		var keep []string
-		for _, line := range strings.Split(string(data), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) > 1 && (fields[1] == ipsetV4Name || fields[1] == ipsetV6Name) {
-				continue
-			}
-			if strings.TrimSpace(line) != "" {
-				keep = append(keep, line)
-			}
-		}
-		if len(keep) == 0 {
-			if err := removeFileIfExists(IpsetConfigPath); err != nil {
-				return err
-			}
-		} else if err := atomicWriteFile(IpsetConfigPath, []byte(strings.Join(keep, "\n")+"\n"), 0600); err != nil {
-			return err
-		}
+	if err := removeManagedIPSetConfig(IpsetConfigPath); err != nil {
+		return err
 	}
 	for _, path := range []string{IpsetRestoreServicePath, MoveRulesServicePath} {
 		if err := removeFileIfExists(path); err != nil {
@@ -332,6 +316,42 @@ func (s *UninstallerService) RemoveLegacyFirewall() error {
 		return err
 	}
 	return s.cmdSvc.DaemonReload()
+}
+
+func removeManagedIPSetConfig(path string) error {
+	target, info, err := resolveConfigFile(path)
+	if err != nil || info == nil {
+		return err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return err
+	}
+	var keep strings.Builder
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && !strings.HasPrefix(fields[0], "#") && (fields[1] == ipsetV4Name || fields[1] == ipsetV6Name) {
+			continue
+		}
+		keep.WriteString(line)
+	}
+	remaining := keep.String()
+	if remaining == string(data) {
+		return nil
+	}
+	if strings.TrimSpace(remaining) == "" && target == path {
+		return removeFileIfExists(path)
+	}
+	stage, err := os.MkdirTemp(filepath.Dir(target), ".rkn-ipset-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	staged := filepath.Join(stage, "ipset.conf")
+	if _, err := stageRules(target, staged, []byte(remaining)); err != nil {
+		return err
+	}
+	return os.Rename(staged, target)
 }
 
 func (s *UninstallerService) reloadSystemdDaemon() error {
