@@ -467,27 +467,12 @@ func (s *IptablesService) createMoveRuleService() error {
 	return nil
 }
 
-// saveWithNetfilterPersistent сохраняет правила через netfilter-persistent.
+// saveWithNetfilterPersistent пишет файлы, которые netfilter-persistent читает при загрузке.
 func (s *IptablesService) saveWithNetfilterPersistent() error {
 	// Создаем директорию если не существует
 	if err := os.MkdirAll("/etc/iptables", 0755); err != nil {
 		return fmt.Errorf("failed to create /etc/iptables: %w", err)
 	}
 
-	if err := s.iptablesCmd.Save(IPv4, "/etc/iptables/rules.v4"); err != nil {
-		return fmt.Errorf("failed to save iptables: %w", err)
-	}
-	s.logger.Info().Msg("Правила IPv4 сохранены в /etc/iptables/rules.v4")
-
-	if err := s.iptablesCmd.Save(IPv6, "/etc/iptables/rules.v6"); err != nil {
-		return fmt.Errorf("failed to save ip6tables: %w", err)
-	}
-	s.logger.Info().Msg("Правила IPv6 сохранены в /etc/iptables/rules.v6")
-
-	// Применяем через netfilter-persistent
-	if err := s.cmdSvc.Run("netfilter-persistent", "save"); err != nil {
-		return fmt.Errorf("netfilter-persistent save failed: %w", err)
-	}
-
-	return nil
+	return s.iptablesCmd.SaveRules(IptablesRulesV4Path, IptablesRulesV6Path)
 }

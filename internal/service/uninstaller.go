@@ -368,21 +368,7 @@ func (s *UninstallerService) persistFirewallState() error {
 		return err
 	}
 
-	if err := s.iptablesCmd.Save(IPv4, IptablesRulesV4Path); err != nil {
-		return err
-	}
-
-	if err := s.iptablesCmd.Save(IPv6, IptablesRulesV6Path); err != nil {
-		return err
-	}
-
-	if s.cmdSvc.CommandExists("netfilter-persistent") {
-		if err := s.cmdSvc.Run("netfilter-persistent", "save"); err != nil {
-			s.logger.Warn().Err(err).Msg("netfilter-persistent save failed")
-		}
-	}
-
-	return nil
+	return s.iptablesCmd.SaveRules(IptablesRulesV4Path, IptablesRulesV6Path)
 }
 
 func removeFileIfExists(path string) error {

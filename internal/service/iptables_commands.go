@@ -1,8 +1,15 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/rs/zerolog"
 )
@@ -227,15 +234,132 @@ func (s *IptablesCommandService) ListAllChains(version IPVersion, table Table) (
 	return s.cmdSvc.RunOutput(cmd, args...)
 }
 
-// Save сохраняет правила iptables в файл.
-func (s *IptablesCommandService) Save(version IPVersion, path string) error {
-	cmd := s.getCommand(version)
-	s.logger.Info().
-		Str("version", string(version)).
-		Str("path", path).
-		Msg("Saving iptables rules")
+func (s *IptablesCommandService) SaveRules(pathV4, pathV6 string) error {
+	save := func(version IPVersion) ([]byte, error) {
+		name := s.getCommand(version) + "-save"
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, name)
+		cmd.WaitDelay = time.Second
+		data, err := cmd.Output()
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%s: %w", name, ctx.Err())
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(exit.Stderr)))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		return data, nil
+	}
 
-	return s.cmdSvc.RunShell(fmt.Sprintf("%s-save > %s", cmd, path))
+	v4, err := save(IPv4)
+	if err != nil {
+		return err
+	}
+	v6, err := save(IPv6)
+	if err != nil {
+		return err
+	}
+	pathV4, infoV4, err := resolveConfigFile(pathV4)
+	if err != nil {
+		return err
+	}
+	pathV6, infoV6, err := resolveConfigFile(pathV6)
+	if err != nil {
+		return err
+	}
+	if pathV4 == pathV6 || (infoV4 != nil && infoV6 != nil && os.SameFile(infoV4, infoV6)) {
+		return fmt.Errorf("IPv4 and IPv6 rules point to the same file")
+	}
+	stage, err := os.MkdirTemp(filepath.Dir(pathV4), ".rkn-iptables-*")
+	if err != nil {
+		return err
+	}
+	keepBackup := false
+	defer func() {
+		if !keepBackup {
+			_ = os.RemoveAll(stage)
+		}
+	}()
+	stage6, err := os.MkdirTemp(filepath.Dir(pathV6), ".rkn-ip6tables-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage6)
+	stageV4, stageV6 := filepath.Join(stage, "v4"), filepath.Join(stage6, "v6")
+	hadV4, err := stageRules(pathV4, stageV4, v4)
+	if err != nil {
+		return err
+	}
+	if _, err := stageRules(pathV6, stageV6, v6); err != nil {
+		return err
+	}
+	backup := filepath.Join(stage, "v4.old")
+	if hadV4 {
+		if err := os.Link(pathV4, backup); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(stageV4, pathV4); err != nil {
+		return err
+	}
+	if err := os.Rename(stageV6, pathV6); err != nil {
+		if hadV4 {
+			if rollbackErr := os.Rename(backup, pathV4); rollbackErr != nil {
+				keepBackup = true
+				return errors.Join(err, fmt.Errorf("restore %s from %s: %w", pathV4, backup, rollbackErr))
+			}
+			return err
+		}
+		return errors.Join(err, os.Remove(pathV4))
+	}
+	return nil
+}
+
+func resolveConfigFile(path string) (string, os.FileInfo, error) {
+	_, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+		if err != nil {
+			return "", nil, fmt.Errorf("resolve %s: %w", path, err)
+		}
+		return filepath.Join(dir, filepath.Base(path)), nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", nil, fmt.Errorf("resolve %s: %w", path, err)
+	}
+	info, err := os.Lstat(target)
+	if err != nil {
+		return "", nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("%s: expected regular file", path)
+	}
+	return target, info, nil
+}
+func stageRules(path, staged string, data []byte) (bool, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, atomicWriteFile(staged, data, 0600)
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("%s: expected regular file", path)
+	}
+	if err := atomicWriteFile(staged, data, info.Mode().Perm()); err != nil {
+		return false, err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	return true, os.Chown(staged, int(stat.Uid), int(stat.Gid))
 }
 
 // Restore восстанавливает правила iptables из файла.

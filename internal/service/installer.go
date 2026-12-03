@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -106,13 +107,12 @@ func (s *InstallerService) EnsureNetfilterPersistent() error {
 		return nil
 	}
 
-	// Проверяем, установлен ли netfilter-persistent.
-	if s.commandExists("netfilter-persistent") {
-		s.logger.Debug().Msg("netfilter-persistent уже установлен")
+	const pluginsDir = "/usr/share/netfilter-persistent/plugins.d"
+	if s.commandExists("netfilter-persistent") && hasNetfilterPlugins(pluginsDir) {
 		return nil
 	}
 
-	s.logger.Info().Msg("UFW не найден - установка netfilter-persistent и iptables-persistent")
+	s.logger.Info().Msg("Установка netfilter-persistent и iptables-persistent")
 
 	// Сначала обновляем индекс пакетов.
 	if err := s.runCommand("apt-get", "update"); err != nil {
@@ -122,13 +122,26 @@ func (s *InstallerService) EnsureNetfilterPersistent() error {
 	// Отключаем интерактивные вопросы установщика.
 	os.Setenv("DEBIAN_FRONTEND", "noninteractive")
 
-	// Устанавливаем оба пакета.
-	if err := s.runCommand("apt-get", "install", "-y", "netfilter-persistent", "iptables-persistent"); err != nil {
+	// Переустановка восстанавливает плагины, если пакет уже числится установленным.
+	if err := s.runCommand("apt-get", "install", "-y", "--reinstall", "netfilter-persistent", "iptables-persistent"); err != nil {
 		return fmt.Errorf("failed to install netfilter-persistent: %w", err)
+	}
+	if !s.commandExists("netfilter-persistent") || !hasNetfilterPlugins(pluginsDir) {
+		return fmt.Errorf("не найдены плагины восстановления IPv4 и IPv6 для netfilter-persistent")
 	}
 
 	s.logger.Info().Msg("netfilter-persistent и iptables-persistent установлены")
 	return nil
+}
+
+func hasNetfilterPlugins(dir string) bool {
+	for _, plugin := range []string{"15-ip4tables", "25-ip6tables"} {
+		info, err := os.Stat(filepath.Join(dir, plugin))
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // installPackage выбирает способ установки для дистрибутива.
