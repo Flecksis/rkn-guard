@@ -319,7 +319,7 @@ func (s *SourceStore) Download(base []string) (*domain.NetworkList, []string, er
 	}
 	if combined.TotalCount() == 0 {
 		// Пустой набор допустим только при явном отключении всех источников.
-		if len(sources) == 0 && len(seenURLs) > 0 && len(warnings) == 0 {
+		if len(sources) == 0 && len(configured) > 0 && len(warnings) == 0 {
 			return combined, warnings, nil
 		}
 		return nil, warnings, ErrNoSourceData

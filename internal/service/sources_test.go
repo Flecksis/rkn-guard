@@ -417,3 +417,20 @@ func TestDisabledSourcesAreNotFetchedAndOverlapIsKept(t *testing.T) {
 		t.Fatal("выключенный источник загружался")
 	}
 }
+
+func TestDisableLastExtraWithoutBase(t *testing.T) {
+	f := newSourceFixture(t)
+	id, err := f.store.Add(f.server.URL+"/extra", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"enable", "disable", "enable"} {
+		if err := f.store.Change(id, action); err != nil {
+			t.Fatal(err)
+		}
+		n, warnings, err := f.store.Download(nil)
+		if err != nil || len(warnings) != 0 || (n.TotalCount() == 0) != (action == "disable") {
+			t.Fatalf("%s: %v, %v, %v", action, n, warnings, err)
+		}
+	}
+}
