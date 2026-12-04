@@ -51,7 +51,7 @@ func RenderNFT(networks *domain.NetworkList, exceptions []Exception, logging, se
 				return "", fmt.Errorf("некорректное исключение")
 			}
 			family := "ip"
-			if netip.MustParseAddr(e.IP).Is6() {
+			if exceptionIs6(e.IP) {
 				family = "ip6"
 			}
 			fmt.Fprintf(&out, "add rule inet rkn_guard input %s saddr %s %s dport %d return\n", family, e.IP, e.Protocol, e.Port)
