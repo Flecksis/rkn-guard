@@ -32,3 +32,13 @@ func TestNFTUpdatePreservesRules(t *testing.T) {
 		t.Fatal("stale IPv6 set")
 	}
 }
+
+func TestNFTRendersSubnetException(t *testing.T) {
+	out, err := RenderNFT(domain.NewNetworkList(), []Exception{{IP: "192.0.2.0/24", Protocol: "tcp", Port: 443}, {IP: "2001:db8::/48", Protocol: "udp", Port: 53}}, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "add rule inet rkn_guard input ip saddr 192.0.2.0/24 tcp dport 443 return\n") || !strings.Contains(out, "add rule inet rkn_guard input ip6 saddr 2001:db8::/48 udp dport 53 return\n") {
+		t.Fatal(out)
+	}
+}

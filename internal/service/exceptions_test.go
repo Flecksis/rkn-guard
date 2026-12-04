@@ -13,10 +13,29 @@ func TestExceptionValidation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, input := range [][3]string{{"192.0.2.0/24", "tcp", "443"}, {"host", "tcp", "443"}, {"fe80::1%eth0", "tcp", "443"}, {"::ffff:192.0.2.10", "tcp", "443"}, {"192.0.2.10", "icmp", "443"}, {"192.0.2.10", "tcp", "0"}, {"192.0.2.10", "udp", "65536"}, {"192.0.2.10;id", "tcp", "443"}} {
+	for _, input := range [][3]string{{"192.0.2.0/0", "tcp", "443"}, {"192.0.2.0/33", "tcp", "443"}, {"host", "tcp", "443"}, {"fe80::1%eth0", "tcp", "443"}, {"::ffff:192.0.2.10", "tcp", "443"}, {"192.0.2.10", "icmp", "443"}, {"192.0.2.10", "tcp", "0"}, {"192.0.2.10", "udp", "65536"}, {"192.0.2.10;id", "tcp", "443"}} {
 		if _, err := ParseException(input[0], input[1], input[2]); err == nil {
 			t.Fatalf("accepted %v", input)
 		}
+	}
+}
+
+func TestExceptionSubnet(t *testing.T) {
+	for _, c := range [][2]string{
+		{"192.0.2.77/24", "192.0.2.0/24"},
+		{"192.0.2.10/32", "192.0.2.10"},
+		{"2001:db8::1/48", "2001:db8::/48"},
+		{"2001:db8::1/128", "2001:db8::1"},
+	} {
+		e, err := ParseException(c[0], "tcp", "443")
+		if err != nil || e.IP != c[1] {
+			t.Fatalf("%s: got %q, %v; want %q", c[0], e.IP, err, c[1])
+		}
+	}
+	entries := []Exception{{"192.0.2.0/24", "tcp", 443}, {"2001:db8::/48", "udp", 53}}
+	v4, v6 := exceptionLines(entries, IPv4), exceptionLines(entries, IPv6)
+	if !strings.Contains(v4, "-s 192.0.2.0/24 -p tcp --dport 443") || strings.Contains(v4, "2001:") || !strings.Contains(v6, "-s 2001:db8::/48 -p udp --dport 53") {
+		t.Fatal(v4, v6)
 	}
 }
 

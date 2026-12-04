@@ -21,9 +21,9 @@ type Exception struct {
 }
 
 func ParseException(ip, protocol, port string) (Exception, error) {
-	addr, err := netip.ParseAddr(ip)
-	if err != nil || addr.Zone() != "" || addr.Is4In6() {
-		return Exception{}, fmt.Errorf("укажите один IPv4 или IPv6 адрес без маски и зоны")
+	source, err := parseExceptionSource(ip)
+	if err != nil {
+		return Exception{}, err
 	}
 	protocol = strings.ToLower(protocol)
 	for _, digit := range port {
@@ -35,7 +35,38 @@ func ParseException(ip, protocol, port string) (Exception, error) {
 	if err != nil || n < 1 || n > 65535 || (protocol != "tcp" && protocol != "udp") {
 		return Exception{}, fmt.Errorf("нужны TCP или UDP и порт от 1 до 65535")
 	}
-	return Exception{addr.String(), protocol, n}, nil
+	return Exception{source, protocol, n}, nil
+}
+
+// parseExceptionSource принимает один адрес или подсеть (192.0.2.0/24,
+// 2001:db8::/48). Подсеть приводится к адресу сети, а /32 и /128 — к обычному
+// адресу, чтобы одно и то же исключение не записывалось двумя способами.
+func parseExceptionSource(ip string) (string, error) {
+	invalid := fmt.Errorf("укажите IPv4 или IPv6 адрес либо подсеть без зоны")
+	if strings.Contains(ip, "/") {
+		prefix, err := netip.ParsePrefix(ip)
+		if err != nil || prefix.Addr().Zone() != "" || prefix.Addr().Is4In6() || prefix.Bits() == 0 {
+			return "", invalid
+		}
+		prefix = prefix.Masked()
+		if prefix.IsSingleIP() {
+			return prefix.Addr().String(), nil
+		}
+		return prefix.String(), nil
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Zone() != "" || addr.Is4In6() {
+		return "", invalid
+	}
+	return addr.String(), nil
+}
+
+// exceptionIs6 — исключение для IPv6 (адрес или подсеть уже проверены ParseException).
+func exceptionIs6(source string) bool {
+	if prefix, err := netip.ParsePrefix(source); err == nil {
+		return prefix.Addr().Is6()
+	}
+	return netip.MustParseAddr(source).Is6()
 }
 
 func LoadExceptions(path string) ([]Exception, error) {
@@ -66,7 +97,7 @@ func LoadExceptions(path string) ([]Exception, error) {
 }
 
 func (e Exception) version() IPVersion {
-	if netip.MustParseAddr(e.IP).Is4() {
+	if !exceptionIs6(e.IP) {
 		return IPv4
 	}
 	return IPv6

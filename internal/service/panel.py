@@ -420,7 +420,8 @@ def manage(request):
             ip, proto, port = value.split()
             if proto not in ("tcp", "udp") or not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
                 raise ValueError("Укажите IP, tcp или udp и порт от 1 до 65535")
-            args.extend([str(ipaddress.ip_address(ip)), proto, port])
+            source = str(ipaddress.ip_network(ip, strict=False)) if "/" in ip else str(ipaddress.ip_address(ip))
+            args.extend([source, proto, port])
     elif action in ("list", "base-list", "add", "enable", "disable", "remove", "base-enable", "base-disable"):
         args = [MANAGER, "panel-source", action]
         if action not in ("list", "base-list"):
