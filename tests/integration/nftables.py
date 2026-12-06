@@ -105,6 +105,15 @@ with tempfile.TemporaryDirectory(prefix='rkn-nft-') as work:
             except (TimeoutError,ConnectionRefusedError): return False
     assert not connects('192.0.2.10',23456)
     assert not connects('2001:db8::10',23456)
+    run(binary,'bans','add','127.0.0.0/8','tcp','23500-23502,23504')
+    run(binary,'exceptions','add','127.0.0.1','tcp','23501')
+    for port in (23500,23502,23504):
+        assert not connects('127.0.0.1',port)
+    for port in (23501,23503):
+        assert connects('127.0.0.1',port)
+    run(binary,'exceptions','delete','127.0.0.1/32','tcp','23501')
+    run(binary,'bans','delete','127.0.0.1/8','tcp','23504,23500-23502')
+    assert connects('127.0.0.1',23500)
     run(binary,'exceptions','add','192.0.2.10','tcp','23456')
     assert connects('192.0.2.10',23456)
     assert not connects('192.0.2.10',23457)

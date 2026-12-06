@@ -2,14 +2,27 @@ package main
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/Flecksis/rkn-guard/internal/logger"
 	"github.com/Flecksis/rkn-guard/internal/service"
 	"github.com/spf13/cobra"
-	"strings"
 )
 
 func newExceptionsCommand() *cobra.Command {
-	return &cobra.Command{Use: "exceptions list | add IP tcp|udp PORT | delete IP tcp|udp PORT", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := newTrafficRulesCommand("exceptions", "", "Исключений нет.", "Исключения применены и сохранены.")
+	cmd.Short = "Исключения для IP, подсетей и ASN"
+	return cmd
+}
+
+func newBansCommand() *cobra.Command {
+	cmd := newTrafficRulesCommand("bans", "drop", "Банов по правилам нет.", "Баны применены и сохранены.")
+	cmd.Short = "Баны по IP, подсетям, ASN и портам"
+	return cmd
+}
+
+func newTrafficRulesCommand(name, ruleAction, empty, saved string) *cobra.Command {
+	return &cobra.Command{Use: name + " list | add TARGET [tcp|udp PORTS] | delete TARGET [tcp|udp PORTS] | refresh ASN [tcp|udp PORTS]", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if err := service.NewInstallerService(logger.Global().Logger).CheckRootPrivileges(); err != nil {
 			return err
 		}
@@ -23,18 +36,10 @@ func newExceptionsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(entries) == 0 {
-				fmt.Println("Исключений нет.")
-			}
-			for _, e := range entries {
-				fmt.Printf("%s %s %d\n", e.IP, e.Protocol, e.Port)
-			}
+			printTrafficRules(cmd, entries, ruleAction, empty)
 			return nil
 		}
-		if len(args) != 4 || (args[0] != "add" && args[0] != "delete") {
-			return fmt.Errorf("укажите add или delete, IP, TCP/UDP и порт")
-		}
-		entry, err := service.ParseException(args[1], args[2], args[3])
+		entry, err := parseTrafficRuleArgs(args, ruleAction)
 		if err != nil {
 			return err
 		}
@@ -54,7 +59,41 @@ func newExceptionsCommand() *cobra.Command {
 		if err := firewall.ChangeException(args[0], entry); err != nil {
 			return err
 		}
-		fmt.Println("Исключения применены и сохранены.")
+		fmt.Fprintln(cmd.OutOrStdout(), saved)
 		return nil
 	}}
+}
+
+func printTrafficRules(cmd *cobra.Command, entries []service.Exception, action, empty string) {
+	found := false
+	for _, entry := range entries {
+		if (entry.Action == "drop") != (action == "drop") {
+			continue
+		}
+		found = true
+		if entry.PortSpec() == "" {
+			fmt.Fprintln(cmd.OutOrStdout(), entry.IP)
+		} else {
+			fmt.Fprintf(cmd.OutOrStdout(), "%s %s %s\n", entry.IP, entry.Protocol, entry.PortSpec())
+		}
+	}
+	if !found {
+		fmt.Fprintln(cmd.OutOrStdout(), empty)
+	}
+}
+
+func parseTrafficRuleArgs(args []string, ruleAction string) (service.Exception, error) {
+	if (len(args) != 2 && len(args) != 4) || (args[0] != "add" && args[0] != "delete" && args[0] != "refresh") {
+		return service.Exception{}, fmt.Errorf("укажите add, delete или refresh и источник. Для отдельных портов добавьте TCP/UDP и порты")
+	}
+	protocol, ports := "", ""
+	if len(args) == 4 {
+		protocol, ports = args[2], args[3]
+		if protocol == "" || ports == "" {
+			return service.Exception{}, fmt.Errorf("укажите протокол и порты или опустите оба параметра")
+		}
+	}
+	entry, err := service.ParseException(args[1], protocol, ports)
+	entry.Action = ruleAction
+	return entry, err
 }

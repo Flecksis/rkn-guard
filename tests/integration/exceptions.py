@@ -71,6 +71,12 @@ with tempfile.TemporaryDirectory(prefix='rkn-exceptions-') as work:
         for ip in ('192.0.2.10','2001:db8::10'):
             change('add',ip)
             change('add',ip,'udp','443')
+        change('add','2001:db8::/64','udp','445-447,449')
+        for port in (445,446,447,449):
+            traffic('2001:db8::11',port,'udp')
+        traffic('2001:db8::11',448,'udp',False)
+        change('delete','2001:db8::/64','udp','449,445-447')
+        traffic('2001:db8::11',446,'udp',False)
         for proto in ('tcp','udp'):
             for ip,other in (('192.0.2.10','192.0.2.11'),('2001:db8::10','2001:db8::11')):
                 traffic(ip,proto=proto)

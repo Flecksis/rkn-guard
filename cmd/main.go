@@ -139,6 +139,7 @@ func main() {
 	rootCmd.AddCommand(uninstallCmd)
 	rootCmd.AddCommand(newSourcesCommand())
 	rootCmd.AddCommand(newExceptionsCommand())
+	rootCmd.AddCommand(newBansCommand())
 	rootCmd.AddCommand(newManualIPsCommand())
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "stats",

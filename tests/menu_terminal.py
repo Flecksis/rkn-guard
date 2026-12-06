@@ -33,7 +33,7 @@ ipset() { [[ "$1" == list ]] || record "ipset $*"; }
 iptables() { :; }
 rkn-guard() {
     if [[ "$1" == panel ]]; then record "rkn-guard $*"; return; fi
-    if [[ "$1" == manual-ips || "$1" == exceptions ]]; then
+    if [[ "$1" == manual-ips || "$1" == exceptions || "$1" == bans ]]; then
         [[ "$2" == list ]] || record "rkn-guard $*"
     else
         record "rkn-guard $1"
@@ -125,6 +125,20 @@ class MenuTests(MenuHarness):
         self.mock_run('manage_exceptions', '1\n192.0.2.10\ntcp\n443\n\n2\n192.0.2.10\ntcp\n443\n\n0\n',
                       status=0, actions=['rkn-guard exceptions add 192.0.2.10 tcp 443',
                                          'rkn-guard exceptions delete 192.0.2.10 tcp 443'])
+
+    def test_scoped_ban_and_full_ban(self):
+        self.mock_run('manage_test_ip',
+                      '4\n1\nAS64496\ntcp\n80,443,8000-8010\n\n2\n192.0.2.0/24\n\n\n0\n0\n',
+                      status=0, actions=['rkn-guard bans add AS64496 tcp 80,443,8000-8010',
+                                         'rkn-guard bans delete 192.0.2.0/24'])
+
+    def test_full_subnet_exception(self):
+        self.mock_run('manage_exceptions', '1\n2001:db8:1::/48\n\n\n0\n',
+                      status=0, actions=['rkn-guard exceptions add 2001:db8:1::/48'])
+
+    def test_refresh_asn_exception(self):
+        self.mock_run('manage_exceptions', '3\nAS64496\nudp\n53,443\n\n0\n',
+                      status=0, actions=['rkn-guard exceptions refresh AS64496 udp 53,443'])
 
     def test_eof_at_each_prompt(self):
         cases = [

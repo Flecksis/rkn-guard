@@ -186,26 +186,38 @@ uninstall_process() {
 
 # --- 🧪 УПРАВЛЕНИЕ IP ---
 manage_exceptions() {
-    local action ip protocol port
+    manage_traffic_rules exceptions 'ИСКЛЮЧЕНИЯ'
+}
+
+manage_traffic_rules() {
+    local command="$1" title="$2" action target protocol ports operation
+    local -a scope
     while true; do
         clear
-        echo '=== ИСКЛЮЧЕНИЯ ==='
-        rkn-guard exceptions list
+        printf '=== %s ===\n' "$title"
+        rkn-guard "$command" list
         echo '1. Добавить'
         echo '2. Удалить'
+        echo '3. Обновить подсети ASN'
         echo '0. Назад'
         read_cancellable_input -p 'Действие: ' action || continue
         case "$action" in
             0) return ;;
-            1|2)
-                read_cancellable_input -p 'IP источника: ' ip || continue
-                read_cancellable_input -p 'Протокол (tcp/udp): ' protocol || continue
-                read_cancellable_input -p 'Порт назначения: ' port || continue
-                if [[ "$action" == 1 ]]; then
-                    rkn-guard exceptions add "$ip" "$protocol" "$port"
-                else
-                    rkn-guard exceptions delete "$ip" "$protocol" "$port"
+            1|2|3)
+                read_cancellable_input -p 'IP, подсеть или ASN (AS12345): ' target || continue
+                [[ -z "$target" ]] && continue
+                read_cancellable_input -p 'Протокол (tcp/udp, Enter — весь трафик): ' protocol || continue
+                scope=()
+                if [[ -n "$protocol" ]]; then
+                    read_cancellable_input -p 'Порты назначения (443 или 80,443,8000-8010): ' ports || continue
+                    scope=("$protocol" "$ports")
                 fi
+                case "$action" in
+                    1) operation=add ;;
+                    2) operation=delete ;;
+                    3) operation=refresh ;;
+                esac
+                rkn-guard "$command" "$operation" "$target" "${scope[@]}"
                 read_cancellable_input -p '[Enter]...' || continue
                 ;;
         esac
@@ -220,6 +232,7 @@ manage_test_ip() {
         echo '1. Забанить IP'
         echo '2. Посмотреть ручные баны / разбанить IP'
         echo '3. Исключения'
+        echo '4. Баны по подсетям, ASN и портам'
         echo '0. Назад'
         read_cancellable_input -p 'Действие: ' action || continue
         case "$action" in
@@ -237,6 +250,7 @@ manage_test_ip() {
                 read_cancellable_input -p '[Enter]...' || continue
                 ;;
             3) manage_exceptions ;;
+            4) manage_traffic_rules bans 'БАНЫ ПО ПРАВИЛАМ' ;;
             0) return ;;
         esac
     done
