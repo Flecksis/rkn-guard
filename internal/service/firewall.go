@@ -183,6 +183,10 @@ func ApplyNFTState(cmd *CommandService, state *FirewallState, setsOnly bool) err
 	if err != nil {
 		return err
 	}
+	return applyNFTRules(cmd, state, entries, setsOnly)
+}
+
+func applyNFTRules(cmd *CommandService, state *FirewallState, entries []Exception, setsOnly bool) error {
 	networks := state.Networks
 	networks.IPv4Subnets = append([]string(nil), networks.IPv4Subnets...)
 	networks.IPv6Subnets = append([]string(nil), networks.IPv6Subnets...)

@@ -45,16 +45,38 @@ func RenderNFT(networks *domain.NetworkList, exceptions []Exception, logging, se
 		out.WriteString("add set inet rkn_guard blocked6 { type ipv6_addr; flags interval; auto-merge; }\n")
 		out.WriteString("add chain inet rkn_guard input { type filter hook input priority -10; policy accept; }\nflush chain inet rkn_guard input\n")
 		out.WriteString("add rule inet rkn_guard input ct state established,related return\n")
-		for _, e := range exceptions {
-			checked, err := ParseException(e.IP, e.Protocol, fmt.Sprint(e.Port))
-			if err != nil || checked != e {
-				return "", fmt.Errorf("некорректное исключение")
+		checked := make([]Exception, 0, len(exceptions))
+		for _, entry := range exceptions {
+			entry, err := normalizeException(entry, true)
+			if err != nil {
+				return "", err
 			}
-			family := "ip"
-			if netip.MustParseAddr(e.IP).Is6() {
-				family = "ip6"
+			checked = append(checked, entry)
+		}
+		for _, entry := range orderedExceptions(checked) {
+			verdict := "return"
+			if entry.Action == "drop" {
+				verdict = "counter drop"
 			}
-			fmt.Fprintf(&out, "add rule inet rkn_guard input %s saddr %s %s dport %d return\n", family, e.IP, e.Protocol, e.Port)
+			match := ""
+			if ports := entry.PortSpec(); ports != "" {
+				if strings.Contains(ports, ",") {
+					ports = "{ " + strings.ReplaceAll(ports, ",", ", ") + " }"
+				}
+				match = " " + entry.Protocol + " dport " + ports
+			}
+			for _, version := range []IPVersion{IPv4, IPv6} {
+				family := "ip"
+				if version == IPv6 {
+					family = "ip6"
+				}
+				targets := entry.targets(version)
+				if len(targets) == 1 {
+					fmt.Fprintf(&out, "add rule inet rkn_guard input %s saddr %s%s %s\n", family, targets[0], match, verdict)
+				} else if len(targets) > 1 {
+					fmt.Fprintf(&out, "add rule inet rkn_guard input %s saddr { %s }%s %s\n", family, strings.Join(targets, ", "), match, verdict)
+				}
+			}
 		}
 		for i, family := range []string{"ip", "ip6"} {
 			n := 4 + i*2
