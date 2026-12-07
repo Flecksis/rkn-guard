@@ -68,6 +68,7 @@ jobs:
           go-version-file: go.mod
       - run: go test -race ./...
       - run: go vet ./...
+      - run: python3 -B tests/panel_rules.py
       - run: go build -ldflags="-X main.version=dev -X main.branch=$BUILD_BRANCH" -o "$RUNNER_TEMP/rkn-guard" ./cmd
         env:
           BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}

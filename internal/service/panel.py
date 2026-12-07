@@ -405,6 +405,26 @@ def attack_sources():
         return None
 
 
+def traffic_rule_args(value):
+    fields = value.split()
+    if len(fields) not in (1, 3):
+        raise ValueError("Укажите IP, подсеть или ASN и, при необходимости, протокол и порты")
+    target = fields[0]
+    if re.fullmatch(r"[aA][sS][0-9]{1,10}", target):
+        if not 0 < int(target[2:]) < 4294967295:
+            raise ValueError("Некорректный ASN")
+    elif "/" in target:
+        if "%" in target or ipaddress.ip_network(target, strict=False).prefixlen == 0:
+            raise ValueError("Укажите подсеть с ненулевой маской")
+    elif "%" in target or ipaddress.ip_address(target).version not in (4, 6):
+        raise ValueError("Некорректный IP")
+    if len(fields) == 3:
+        _, protocol, ports = fields
+        if protocol not in ("tcp", "udp") or not re.fullmatch(r"[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*", ports):
+            raise ValueError("Укажите TCP или UDP и порты, например 80,443-500")
+    return fields
+
+
 def manage(request):
     action = request.get("action")
     value = request.get("value", "")
@@ -414,13 +434,12 @@ def manage(request):
         args = [BIN, "manual-ips", {"ban-list":"list", "ban":"add", "unban":"delete"}[action]]
         if action != "ban-list":
             args.append(str(ipaddress.ip_address(value)))
-    elif action in ("exception-list", "exception-add", "exception-delete"):
-        args = [BIN, "exceptions", action.split("-")[1]]
-        if action != "exception-list":
-            ip, proto, port = value.split()
-            if proto not in ("tcp", "udp") or not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
-                raise ValueError("Укажите IP, tcp или udp и порт от 1 до 65535")
-            args.extend([str(ipaddress.ip_address(ip)), proto, port])
+    elif action in ("exception-list", "exception-add", "exception-delete", "exception-refresh",
+                    "rule-ban-list", "rule-ban-add", "rule-ban-delete", "rule-ban-refresh"):
+        kind, operation = action.rsplit("-", 1)
+        args = [BIN, "exceptions" if kind == "exception" else "bans", operation]
+        if operation != "list":
+            args.extend(traffic_rule_args(value))
     elif action in ("list", "base-list", "add", "enable", "disable", "remove", "base-enable", "base-disable"):
         args = [MANAGER, "panel-source", action]
         if action not in ("list", "base-list"):
