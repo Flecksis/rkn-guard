@@ -1,7 +1,7 @@
 <h1 align="center">rkn-guard</h1>
 <p align="center">Фильтрация входящего трафика по спискам IPv4 и IPv6 для Linux.</p>
 <p align="center">Помогает значительно снизить шансы на блокировку IPv4 и IPv6 vps/vds или homelab установками TSPY
-совместима с marzban remnawave 3xUI amnezia panel и др.</p>
+совместима с marzban remnawave 3xUI amnezia panel и др. так же совместима с iptables, nftables или firewalld</p>
 <p align="center"><a href="#установка">Установка</a> · <a href="#управление">Управление</a> · <a href="#справка">Справка</a></p>
 
 <p align="center"><img src="https://github.com/user-attachments/assets/c74078e9-92c3-4afc-ad9c-e66371a2be28" width="520" alt="Терминальное меню rkn-guard"></p>
